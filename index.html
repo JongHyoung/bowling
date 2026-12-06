@@ -197,7 +197,7 @@
 <header>
   <div style="font-size:34px;filter:drop-shadow(0 0 8px rgba(232,201,74,.5))">🎳</div>
   <div>
-    <h1>BOWLING RANK <span style="font-size:16px;font-weight:600;color:var(--muted);vertical-align:middle;">v5.3</span></h1>
+    <h1>BOWLING RANK <span style="font-size:16px;font-weight:600;color:var(--muted);vertical-align:middle;">v5.4</span></h1>
     <div class="sub">한울타리 천하제일볼링대회 · 에버 기준 순위</div>
   </div>
 </header>
@@ -370,6 +370,21 @@
 </div>
 
 <div class="page" id="page-history">
+  <!-- 💾 백업 -->
+  <div class="card">
+    <div class="card-title">💾 데이터 백업</div>
+    <div style="font-size:12px;color:var(--muted);line-height:1.8;margin-bottom:12px;">
+      점수·기록은 <strong style="color:var(--text)">이 휴대폰(브라우저)에만</strong> 저장됩니다. 대회가 끝나면 백업 파일을 저장해 두세요.<br>
+      · 휴대폰 교체 / 데이터 삭제 시 복구 · 다른 회원 기기로 기록 공유에 사용
+    </div>
+    <div style="display:flex;gap:8px;flex-wrap:wrap;">
+      <button class="btn btn-primary" onclick="backupExport()">📤 백업 파일 저장</button>
+      <button class="btn btn-ghost" id="backup-share-btn" style="display:none;" onclick="backupShare()">💬 공유 (카톡 등)</button>
+      <button class="btn btn-ghost" onclick="document.getElementById('backup-file').click()">📥 백업 불러오기</button>
+      <input type="file" id="backup-file" accept=".json,application/json" style="display:none;" onchange="backupImportFile(this)">
+    </div>
+    <div id="backup-info" style="font-size:11px;color:var(--muted);margin-top:10px;"></div>
+  </div>
   <div class="card">
     <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px;">
       <div class="card-title" style="margin:0;">📁 저장된 기록</div>
@@ -483,6 +498,22 @@ function mConfirm(msg, onOk, onCancel) {
     ov.classList.remove('show');
     if (onCancel) onCancel();
   };
+}
+// 버튼 여러 개 선택 모달: buttons = [{label, cls, fn}]
+function mChoice(msg, buttons) {
+  const ov = document.getElementById('custom-modal-overlay');
+  document.getElementById('custom-modal-msg').textContent = msg;
+  const box = document.getElementById('custom-modal-btns');
+  box.innerHTML = '';
+  box.style.flexWrap = 'wrap';
+  buttons.forEach(b => {
+    const el = document.createElement('button');
+    el.className = 'btn ' + (b.cls || 'btn-ghost');
+    el.textContent = b.label;
+    el.onclick = () => { ov.classList.remove('show'); if (b.fn) b.fn(); };
+    box.appendChild(el);
+  });
+  ov.classList.add('show');
 }
 // ─── 에버 DB (04.04 기준, 성:이름 형태) ───────────────────────
 // key: 성 제외 이름(이름만), value: {fullName, ever}
@@ -667,7 +698,7 @@ function showTab(n) {
   });
   if (n==='scores') renderScorePage();
   if (n==='everdb') { refreshEverFromHistory(); renderEverTable(); renderEvChartSelect(); }
-  if (n==='history') renderHistoryList();
+  if (n==='history') { renderHistoryList(); renderBackupInfo(); }
   if (n==='summary') renderSummary();
   if (n==='evchart') { refreshEverFromHistory(); renderEvChart(); }
   if (n==='match-input') renderMatchInput();
@@ -2957,6 +2988,146 @@ function addNewEver() {
   document.getElementById('new-fullname').value = '';
   document.getElementById('new-ever').value = '';
   mAlert(fullName + ' (에버:' + newEver + ', ' + newClub + ', ' + (newRare ? '비정기' : '정기') + ') 추가 완료!\n에버계산표와 대회입력에서 확인하세요.');
+}
+
+// ─── 💾 백업 내보내기 / 불러오기 (v5.4) ────────────────────────
+// 진행 중 대회(bowling_session)는 백업에서 제외 — 불러올 때 지금 진행 중인 대회를 건드리지 않음
+const BACKUP_KEYS = ['bowling_score_history','bowling_history_ver','bowling_records','bowling_roster','bowling_champs',
+  'evchart_selected','evchart_extra','bowling_roulette_menus','roulette_enabled'];
+const BACKUP_PREV_KEY = 'bowling_prev_backup';   // 불러오기 직전 상태 (되돌리기용)
+const BACKUP_LAST_KEY = 'bowling_last_backup_at';
+
+function backupCollect() {
+  const data = {};
+  BACKUP_KEYS.forEach(k => { const v = _lsGet(k); if (v !== null && v !== undefined) data[k] = v; });
+  return { app: 'hanultari-bowling', version: 'v5.4', exportedAt: new Date().toISOString(), data };
+}
+function backupSummary(b) {
+  let hist = {}, recs = [];
+  try { hist = JSON.parse(b.data['bowling_score_history'] || '{}'); } catch(e) {}
+  try { recs = JSON.parse(b.data['bowling_records'] || '[]'); } catch(e) {}
+  const dates = new Set(); let cells = 0;
+  Object.values(hist).forEach(dm => Object.entries(dm).forEach(([d, sc]) => { if ((sc||[]).some(v => v !== null && v > 0)) { dates.add(d); cells++; } }));
+  const sorted = [...dates].sort();
+  return { people: Object.keys(hist).length, dates: dates.size, cells, records: recs.length, last: sorted[sorted.length - 1] || '—' };
+}
+function backupFileName() {
+  const t = new Date(), z = n => String(n).padStart(2, '0');
+  return `볼링백업_${String(t.getFullYear()).slice(2)}${z(t.getMonth()+1)}${z(t.getDate())}_${z(t.getHours())}${z(t.getMinutes())}.json`;
+}
+function backupMakeFile() {
+  const b = backupCollect();
+  const blob = new Blob([JSON.stringify(b)], { type: 'application/json' });
+  return { b, blob, name: backupFileName() };
+}
+function backupMarkDone() {
+  _lsSet(BACKUP_LAST_KEY, new Date().toLocaleString('ko-KR'));
+  renderBackupInfo();
+}
+function backupExport() {
+  const { b, blob, name } = backupMakeFile();
+  const sm = backupSummary(b);
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url; a.download = name;
+  document.body.appendChild(a); a.click(); a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 2000);
+  backupMarkDone();
+  mAlert(`📤 백업 파일 저장\n\n${name}\n대회 ${sm.dates}개 (마지막 ${sm.last}) · ${sm.people}명 · 기록 ${sm.records}건\n\n다운로드 폴더(아이폰은 '파일' 앱)에 저장됩니다.\n카톡 '나에게 보내기' 등으로 따로 보관해 두세요.`);
+}
+async function backupShare() {
+  try {
+    const { blob, name } = backupMakeFile();
+    const file = new File([blob], name, { type: 'application/json' });
+    await navigator.share({ files: [file], title: '볼링 백업', text: '한울타리 볼링 백업 파일' });
+    backupMarkDone();
+  } catch(e) {
+    if (e && e.name === 'AbortError') return;   // 사용자가 취소
+    mAlert('공유가 지원되지 않습니다.\n📤 백업 파일 저장을 이용하세요.');
+  }
+}
+function renderBackupInfo() {
+  const el = document.getElementById('backup-info');
+  if (!el) return;
+  const sm = backupSummary(backupCollect());
+  const last = _lsGet(BACKUP_LAST_KEY);
+  const hasPrev = !!_lsGet(BACKUP_PREV_KEY);
+  el.innerHTML = `이 기기: 대회 ${sm.dates}개 (마지막 ${sm.last}) · ${sm.people}명 · 기록 ${sm.records}건<br>
+    마지막 백업: ${last ? last : '<span style="color:var(--red)">없음</span>'}
+    ${hasPrev ? ` · <a href="#" onclick="backupUndo();return false;" style="color:var(--accent);">↩ 불러오기 전 상태로 되돌리기</a>` : ''}`;
+  const sb = document.getElementById('backup-share-btn');
+  if (sb) {
+    let ok = false;
+    try { ok = !!(navigator.canShare && navigator.canShare({ files: [new File(['{}'], 'a.json', { type: 'application/json' })] })); } catch(e) {}
+    sb.style.display = ok ? '' : 'none';
+  }
+}
+function backupImportFile(input) {
+  const f = input.files && input.files[0];
+  input.value = '';
+  if (!f) return;
+  const reader = new FileReader();
+  reader.onload = () => {
+    let b;
+    try { b = JSON.parse(reader.result); } catch(e) { mAlert('❌ 백업 파일을 읽을 수 없습니다.\n(손상되었거나 다른 파일입니다)'); return; }
+    if (!b || b.app !== 'hanultari-bowling' || !b.data || typeof b.data !== 'object') { mAlert('❌ 볼링앱 백업 파일이 아닙니다.'); return; }
+    try { JSON.parse(b.data['bowling_score_history'] || '{}'); } catch(e) { mAlert('❌ 백업 파일의 점수 데이터가 손상되었습니다.'); return; }
+    const inFile = backupSummary(b), here = backupSummary(backupCollect());
+    const when = b.exportedAt ? new Date(b.exportedAt).toLocaleString('ko-KR') : '알 수 없음';
+    mChoice(`📥 백업 불러오기\n\n파일: 대회 ${inFile.dates}개 (마지막 ${inFile.last}) · 기록 ${inFile.records}건\n백업 시각: ${when}\n\n이 기기: 대회 ${here.dates}개 (마지막 ${here.last}) · 기록 ${here.records}건\n\n· 합치기: 이 기기에 없는 대회·기록만 추가\n· 덮어쓰기: 이 기기 데이터를 파일 내용으로 교체\n(어느 쪽이든 '되돌리기'로 지금 상태 복구 가능)`, [
+      { label: '취소', cls: 'btn-ghost' },
+      { label: '합치기', cls: 'btn-ghost', fn: () => backupApply(b, 'merge') },
+      { label: '덮어쓰기', cls: 'btn-primary', fn: () => mConfirm('정말 이 기기 데이터를 백업 파일 내용으로 교체할까요?', () => backupApply(b, 'replace')) },
+    ]);
+  };
+  reader.readAsText(f);
+}
+function backupApply(b, mode) {
+  // 되돌리기용으로 현재 상태 보관
+  try { _lsSet(BACKUP_PREV_KEY, JSON.stringify(backupCollect())); } catch(e) { mAlert('저장 공간이 부족해 되돌리기용 사본을 만들 수 없습니다. 먼저 📤 백업 파일 저장을 해주세요.'); return; }
+  const d = b.data;
+  if (mode === 'replace') {
+    BACKUP_KEYS.forEach(k => { if (d[k] !== undefined) _lsSet(k, d[k]); else _lsDel(k); });
+  } else {
+    const J = (v, def) => { try { return v ? JSON.parse(v) : def; } catch(e) { return def; } };
+    // 점수: 이 기기에 없는 날짜만 추가 (같은 날짜는 이 기기 것 유지)
+    const hist = J(_lsGet('bowling_score_history'), {}), inc = J(d['bowling_score_history'], {});
+    let added = 0;
+    Object.entries(inc).forEach(([name, dm]) => {
+      if (!hist[name]) hist[name] = {};
+      Object.entries(dm || {}).forEach(([date, sc]) => { if (hist[name][date] === undefined) { hist[name][date] = sc; added++; } });
+    });
+    _lsSet('bowling_score_history', JSON.stringify(hist));
+    // 기록: id 없는 것만 추가
+    const recs = J(_lsGet('bowling_records'), []), incR = J(d['bowling_records'], []);
+    const ids = new Set(recs.map(r => r.id));
+    incR.forEach(r => { if (!ids.has(r.id)) recs.push(r); });
+    recs.sort((a, b2) => (b2.id || 0) - (a.id || 0));
+    _lsSet('bowling_records', JSON.stringify(recs));
+    // 인원: 추가 인원 합치기, 설정은 이 기기 우선
+    const ro = J(_lsGet('bowling_roster'), { added: [], overrides: {}, deleted: [] }), incRo = J(d['bowling_roster'], { added: [], overrides: {}, deleted: [] });
+    ro.added = ro.added || []; ro.overrides = ro.overrides || {}; ro.deleted = ro.deleted || [];
+    (incRo.added || []).forEach(a => { if (!ro.added.some(x => x.full === a.full)) ro.added.push(a); });
+    Object.entries(incRo.overrides || {}).forEach(([k, v]) => { if (!ro.overrides[k]) ro.overrides[k] = v; });
+    _lsSet('bowling_roster', JSON.stringify(ro));
+    // 챔프: 합집합
+    const ch = new Set(J(_lsGet('bowling_champs'), [])); J(d['bowling_champs'], []).forEach(x => ch.add(x));
+    _lsSet('bowling_champs', JSON.stringify([...ch]));
+    // 나머지(선택표·메뉴)는 이 기기 설정 유지, 없을 때만 가져옴
+    ['evchart_selected','evchart_extra','bowling_roulette_menus','roulette_enabled'].forEach(k => { if (_lsGet(k) === null && d[k] !== undefined) _lsSet(k, d[k]); });
+    if (_lsGet('bowling_history_ver') === null && d['bowling_history_ver']) _lsSet('bowling_history_ver', d['bowling_history_ver']);
+  }
+  mAlert(mode === 'replace' ? '✅ 덮어쓰기 완료!\n화면을 새로 불러옵니다.' : '✅ 합치기 완료!\n화면을 새로 불러옵니다.', () => location.reload());
+}
+function backupUndo() {
+  const prev = _lsGet(BACKUP_PREV_KEY);
+  if (!prev) return;
+  mConfirm('마지막 불러오기 직전 상태로 되돌릴까요?', () => {
+    let b; try { b = JSON.parse(prev); } catch(e) { mAlert('되돌리기 데이터가 손상되었습니다.'); return; }
+    BACKUP_KEYS.forEach(k => { if (b.data[k] !== undefined) _lsSet(k, b.data[k]); else _lsDel(k); });
+    _lsDel(BACKUP_PREV_KEY);
+    mAlert('↩ 되돌리기 완료!\n화면을 새로 불러옵니다.', () => location.reload());
+  });
 }
 
 // ─── 기록 저장/대회 이력 ─────────────────────────────────────
