@@ -219,7 +219,7 @@
 <header>
   <div style="font-size:34px;filter:drop-shadow(0 0 8px rgba(232,201,74,.5))">🎳</div>
   <div>
-    <h1>BOWLING RANK<span class="ver">v6.0</span></h1>
+    <h1>BOWLING RANK<span class="ver">v6.1</span></h1>
     <div class="sub">한울타리 천하제일볼링대회 · 에버 기준 순위</div>
   </div>
 </header>
@@ -2257,7 +2257,7 @@ function exportEvChart() {
         const baseEver = prevEver !== null ? prevEver : p.ever;
         const diff = +(avg - baseEver).toFixed(1);
         const col = diff>0?'#4fc3a1':diff<0?'#e05c5c':'#888';
-        diffTxt = `<span style="color:${col};font-size:10px;">${diff>0?'+':''}${diff}</span>`;
+        diffTxt = `<span style="white-space:nowrap;"><span style="color:${col};font-size:10px;">${diff>0?'+':''}${diff}</span> <span style="color:#a0a0a0;font-size:10px;">${baseEver}</span></span>`;
       }
       const isLastHD = allDB[allDB.indexOf(p)+1] && allDB[allDB.indexOf(p)+1].club !== p.club;
       const bRD = isLastHD ? '3px solid #e8c94a' : '1px solid #2a2a3a';
@@ -2473,7 +2473,7 @@ function renderEvChart() {
       return `<td style="border-left:${borderL};border-bottom:1px solid var(--border);
         background:${cellBg};outline:${cellOut};text-align:center;padding:3px 2px;vertical-align:top;cursor:default;">
         ${scoreLines}
-        ${diff!=null?`<div style="font-size:9px;color:${diffColor};font-weight:700;margin-top:1px;">${diffStr}</div>`:''}
+        ${diff!=null?`<div style="font-size:9px;font-weight:700;margin-top:1px;white-space:nowrap;letter-spacing:-0.2px;"><span style="color:${diffColor};">${diffStr}</span> <span style="color:#a0a0a0;" title="이 대회 당시 에버">${baseEver}</span></div>`:''}
       </td>`;
     }).join('');
 
@@ -3326,7 +3326,7 @@ const BACKUP_LAST_KEY = 'bowling_last_backup_at';
 function backupCollect() {
   const data = {};
   BACKUP_KEYS.forEach(k => { const v = _lsGet(k); if (v !== null && v !== undefined) data[k] = v; });
-  return { app: 'hanultari-bowling', version: 'v6.0', exportedAt: new Date().toISOString(), data };
+  return { app: 'hanultari-bowling', version: 'v6.1', exportedAt: new Date().toISOString(), data };
 }
 function backupSummary(b) {
   let hist = {}, recs = [];
